@@ -1,15 +1,22 @@
 // 사용법: node lock.mjs 비밀번호
 // app.html(원본)을 비밀번호로 암호화해 index.html(공개용)로 만든다.
-import {readFileSync,writeFileSync} from 'node:fs';
+// gemini-key.txt가 있으면 그 키를 암호화되는 본문 안에 넣는다(비밀번호를 아는 사람만 사용).
+import {readFileSync,writeFileSync,existsSync} from 'node:fs';
 import {webcrypto as C} from 'node:crypto';
 const pw=process.argv[2];
 if(!pw||pw.length<6){console.error('비밀번호를 6자 이상으로 넣어 주세요: node lock.mjs 비밀번호');process.exit(1);}
+let html=readFileSync('app.html','utf8');
+if(existsSync('gemini-key.txt')){
+  const k=readFileSync('gemini-key.txt','utf8').replace(/^\uFEFF/,'').trim();
+  if(!/^[\w.-]{20,}$/.test(k)){console.error('gemini-key.txt의 키 모양이 이상해요. 키 한 줄만 넣어 주세요.');process.exit(1);}
+  html=html.replace("'__GEMINI_KEY__'",()=>JSON.stringify(k));console.log('바로 쓰기 키를 넣었어요.');
+}else console.log('gemini-key.txt가 없어서 바로 쓰기 없이 만들어요.');
 const ITER=600000;
 const b64=u=>Buffer.from(u).toString('base64');
 const salt=C.getRandomValues(new Uint8Array(16)),iv=C.getRandomValues(new Uint8Array(12));
 const base=await C.subtle.importKey('raw',new TextEncoder().encode(pw.normalize('NFC')),'PBKDF2',false,['deriveKey']);
 const key=await C.subtle.deriveKey({name:'PBKDF2',salt,iterations:ITER,hash:'SHA-256'},base,{name:'AES-GCM',length:256},false,['encrypt']);
-const ct=await C.subtle.encrypt({name:'AES-GCM',iv},key,new TextEncoder().encode(readFileSync('app.html','utf8')));
+const ct=await C.subtle.encrypt({name:'AES-GCM',iv},key,new TextEncoder().encode(html));
 const page=`<!DOCTYPE html>
 <html lang="ko">
 <head>
